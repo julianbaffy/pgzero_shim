@@ -169,10 +169,17 @@ class _Draw:
     def __init__(self, surface):
         self.surface = surface
 
-    def text(self, text, pos=(0, 0), color=(255, 255, 255), fontname=None, fontsize=24, **kwargs):
+    def text(self, text, pos=None, color=(255, 255, 255), fontname=None, fontsize=24, **kwargs):
         font = _fonts.load(fontname, fontsize)
-        image = font.render(text, True, color)
-        self.surface.blit(image, pos)
+        image = font.render(str(text), True, color)
+        rect = image.get_rect()
+        if pos is not None:
+            rect.topleft = pos
+        # Anker wie in pgzero, z. B. center=(300, 300) oder centerx=300, centery=300
+        for name, value in kwargs.items():
+            if name in _RECT_ATTRS and name not in ("width", "height", "w", "h", "size"):
+                setattr(rect, name, value)
+        self.surface.blit(image, rect)
 
     def line(self, start, end, color):
         pygame.draw.line(self.surface, color, start, end)

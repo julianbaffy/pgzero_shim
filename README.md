@@ -64,7 +64,7 @@ Zeichenmethoden:
 `screen.blit(image_oder_surface, pos)`, `screen.fill(color)`, `screen.clear()`.
 
 screen.draw:
-`text(text, pos, color, fontname, fontsize)`, `line(start, end, color)`, `rect(rect, color)`, `filled_rect(rect, color)`, `circle(pos, radius, color)`, `filled_circle(pos, radius, color)`.
+`text(text, pos, color, fontname, fontsize)` – statt `pos` auch mit Ankern wie `center=(x, y)`, `centerx=…, centery=…`, `topright=…` usw., `line(start, end, color)`, `rect(rect, color)`, `filled_rect(rect, color)`, `circle(pos, radius, color)`, `filled_circle(pos, radius, color)`.
 
 ### Ressourcen-Laden
 Bilder:
