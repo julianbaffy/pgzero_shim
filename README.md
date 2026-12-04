@@ -30,11 +30,39 @@ Die Einstiegsdatei sollte `main.py` heißen (pygbag-Konvention).
 
 ```
 pip install pygbag
-python3 -m pygbag --build main.py
+python3 -m pygbag --build <Projektordner>
 ```
 
-Das erzeugt einen `build/web`-Ordner, der auf einer Website gehostet werden
-kann. Zum lokalen Testen gibt `pygbag` eine `http://localhost:8000`-URL aus.
+`pygbag` erwartet den **Projektordner** (nicht `main.py`), der `main.py`,
+`pgzero_shim.py`, `images/`, `fonts/` usw. enthält. Das erzeugt
+`<Projektordner>/build/web/` mit `index.html`, `favicon.png` und
+`<projektordner>.apk` (Ordnername in Kleinbuchstaben, enthält das gepackte
+Spiel). Zum lokalen Testen ohne `--build` aufrufen; dann gibt `pygbag` eine
+`http://localhost:8000`-URL aus.
+
+Hinweise:
+- `pygbag` packt alles im Projektordner ein. Daher vorher `.git`,
+  `__pycache__`, `.DS_Store` und alte `build`-Ordner entfernen bzw. in einer
+  bereinigten Kopie bauen.
+- Beim ersten Build lädt `pygbag` das Template aus dem Internet
+  (`build/web-cache`). Das fertige Spiel lädt die Python-Laufzeit im Browser
+  ebenfalls von `pygame-web.github.io`; es braucht also Internet.
+- Im Browser muss man einmal ins Spielfenster klicken, damit es startet und
+  Tastatureingaben ankommen.
+
+## Umbau eines Schülerprojekts (Checkliste)
+
+1. Bereinigte Kopie des Projekts anlegen und `pgzero_shim.py` hineinkopieren.
+2. In der Einstiegsdatei `import pgzrun` ersetzen durch
+   `from pgzero_shim import Actor, screen, keyboard, keys, mouse, clock, images, go`
+   und `pgzrun.go()` durch `go()`. Die Einstiegsdatei muss `main.py` heißen.
+3. In allen weiteren Dateien `from pgzero.actor import Actor` (o. Ä.) durch
+   `from pgzero_shim import Actor` ersetzen. Echte pgzero-Spiele nutzen
+   `screen`, `keyboard`, `clock` usw. als implizite Builtins; mit dem Shim
+   müssen sie in jeder Datei, die sie nutzt, explizit importiert werden.
+4. Prüfen, ob nicht unterstützte Features genutzt werden (siehe unten) und
+   diese ggf. minimal entschärfen (z. B. `sounds.x.play()` auskommentieren).
+5. Bauen (`python3 -m pygbag --build <Projektordner>`) und im Browser testen.
 
 
 ## Umgesetzte Features
@@ -116,4 +144,8 @@ müssten bei Bedarf ergänzt werden:
 - `animate()` / `Animation`
 - `tone` (Tongenerator)
 - `on_music_end()`
+- `Rect` / `ZRect` (in pgzero als Builtin verfügbar; Ersatz: `pygame.Rect`)
+- `screen.draw.textbox()` und weitere Parameter von `screen.draw.text()`
+  (z. B. `width`, `align`, `shadow`, `owidth`)
+- `exit()` / `quit()` beenden im Browser das Spiel nicht sauber
 
