@@ -103,59 +103,156 @@ class _Fonts:
 _fonts = _Fonts()
 
 
+def _float_rect_get(l, t, w, h, name):
+    """Rect-Attribut aus Kommazahl-Position berechnen (wie pgzero.rect.ZRect)."""
+    cx, cy = l + w / 2, t + h / 2
+    return {
+        "left": l, "top": t, "right": l + w, "bottom": t + h,
+        "centerx": cx, "centery": cy, "center": (cx, cy),
+        "topleft": (l, t), "topright": (l + w, t),
+        "bottomleft": (l, t + h), "bottomright": (l + w, t + h),
+        "midtop": (cx, t), "midleft": (l, cy),
+        "midright": (l + w, cy), "midbottom": (cx, t + h),
+        "width": w, "w": w, "height": h, "h": h, "size": (w, h),
+    }[name]
+
+
+def _float_rect_set(l, t, w, h, name, value):
+    """Neue (l, t, w, h) nach Setzen eines Rect-Attributs (wie pgzero.rect.ZRect)."""
+    if name == "left": l = value
+    elif name == "top": t = value
+    elif name == "right": l = value - w
+    elif name == "bottom": t = value - h
+    elif name == "centerx": l = value - w / 2
+    elif name == "centery": t = value - h / 2
+    elif name == "center": l, t = value[0] - w / 2, value[1] - h / 2
+    elif name == "topleft": l, t = value
+    elif name == "topright": l, t = value[0] - w, value[1]
+    elif name == "bottomleft": l, t = value[0], value[1] - h
+    elif name == "bottomright": l, t = value[0] - w, value[1] - h
+    elif name == "midtop": l, t = value[0] - w / 2, value[1]
+    elif name == "midleft": l, t = value[0], value[1] - h / 2
+    elif name == "midright": l, t = value[0] - w, value[1] - h / 2
+    elif name == "midbottom": l, t = value[0] - w / 2, value[1] - h
+    elif name in ("width", "w"): w = value
+    elif name in ("height", "h"): h = value
+    elif name == "size": w, h = value
+    return l, t, w, h
+
+
+def _transform_anchor(ax, ay, w, h, angle):
+    """Anker nach Rotation eines w x h-Bildes (identisch zu pgzero.actor)."""
+    theta = -math.radians(angle)
+    s, c = math.sin(theta), math.cos(theta)
+    tw = abs(w * c) + abs(h * s)
+    th = abs(w * s) + abs(h * c)
+    cax, cay = ax - w * 0.5, ay - h * 0.5
+    return tw * 0.5 + cax * c - cay * s, th * 0.5 + cax * s + cay * c
+
+
 class Actor:
+    # Position wird wie in pgzero als Kommazahlen gespeichert (_box = links,
+    # oben, Breite, Hoehe). Ein ganzzahliges pygame.Rect wuerde kleine
+    # Bewegungen (z. B. Schwerkraft 0.3 pro Frame) abschneiden.
+    # x, y und pos beziehen sich wie in pgzero auf den Anker (Bildmitte, bei
+    # Rotation mitgedreht), center/left/width ... auf das Rechteck.
     def __init__(self, image, pos=None, **anchor_kwargs):
         object.__setattr__(self, "image", image)
         object.__setattr__(self, "_angle", 0)
         surface = images.load(image)
         object.__setattr__(self, "_base_surf", surface)
         object.__setattr__(self, "_surf", surface)
-        rect = surface.get_rect()
-        object.__setattr__(self, "_rect", rect)
+        w, h = surface.get_size()
+        object.__setattr__(self, "_box", (0, 0, w, h))
+        self._calc_anchor()
         if pos is not None:
-            rect.center = pos
+            self.pos = pos
         for name, value in anchor_kwargs.items():
-            setattr(rect, _ALIASES.get(name, name), value)
+            setattr(self, name, value)
+
+    def _calc_anchor(self):
+        ow, oh = self._base_surf.get_size()
+        ax, ay = ow / 2, oh / 2
+        if self._angle:
+            ax, ay = _transform_anchor(ax, ay, ow, oh, self._angle)
+        object.__setattr__(self, "_anchor", (ax, ay))
+
+    @property
+    def _rect(self):
+        """Ganzzahliges pygame.Rect (z. B. fuer pygame-Funktionen wie collidelist)."""
+        l, t, w, h = self._box
+        return pygame.Rect(int(l), int(t), int(w), int(h))
 
     def __getattr__(self, name):
         if name == "angle":
             return self._angle
-        real = _ALIASES.get(name, name)
-        if real in _RECT_ATTRS:
-            return getattr(self._rect, real)
+        if name in ("pos", "x", "y"):
+            l, t, _, _ = self._box
+            ax, ay = self._anchor
+            return {"pos": (l + ax, t + ay), "x": l + ax, "y": t + ay}[name]
+        if name in _RECT_ATTRS:
+            return _float_rect_get(*self._box, name)
         raise AttributeError(name)
 
     def __setattr__(self, name, value):
         if name == "image":
             object.__setattr__(self, "image", value)
             object.__setattr__(self, "_base_surf", images.load(value))
-            self._apply_rotation(self._rect.center)
+            self._apply_rotation()
             return
         if name == "angle":
             object.__setattr__(self, "_angle", value % 360)
-            self._apply_rotation(self._rect.center)
+            self._apply_rotation()
             return
-        real = _ALIASES.get(name, name)
-        if real in _RECT_ATTRS:
-            setattr(self._rect, real, value)
+        if name in ("pos", "x", "y"):
+            l, t, w, h = self._box
+            ax, ay = self._anchor
+            if name == "pos":
+                l, t = value[0] - ax, value[1] - ay
+            elif name == "x":
+                l = value - ax
+            else:
+                t = value - ay
+            object.__setattr__(self, "_box", (l, t, w, h))
+            return
+        if name in _RECT_ATTRS:
+            object.__setattr__(self, "_box", _float_rect_set(*self._box, name, value))
         else:
             object.__setattr__(self, name, value)
 
-    def _apply_rotation(self, center):
+    def _apply_rotation(self):
+        # wie pgzero: Ankerposition (pos) bleibt erhalten, Groesse = gedrehtes Bild
+        p = self.pos
         rotated = pygame.transform.rotate(self._base_surf, self._angle) if self._angle else self._base_surf
         object.__setattr__(self, "_surf", rotated)
-        object.__setattr__(self, "_rect", rotated.get_rect())
-        self._rect.center = center
+        w, h = rotated.get_size()
+        l, t, _, _ = self._box
+        object.__setattr__(self, "_box", (l, t, w, h))
+        self._calc_anchor()
+        self.pos = p
 
     def draw(self):
-        screen.surface.blit(self._surf, self._rect)
+        l, t, _, _ = self._box
+        screen.surface.blit(self._surf, (l, t))
+
+    @staticmethod
+    def _box_of(other):
+        if isinstance(other, Actor):
+            return other._box
+        r = pygame.Rect(other)
+        return (r.x, r.y, r.w, r.h)
 
     def colliderect(self, other):
-        rect = other._rect if isinstance(other, Actor) else other
-        return self._rect.colliderect(rect)
+        l, t, w, h = self._box
+        ol, ot, ow, oh = self._box_of(other)
+        if w <= 0 or h <= 0 or ow <= 0 or oh <= 0:
+            return False
+        return l < ol + ow and ol < l + w and t < ot + oh and ot < t + h
 
-    def collidepoint(self, pos):
-        return self._rect.collidepoint(pos)
+    def collidepoint(self, *pos):
+        x, y = pos[0] if len(pos) == 1 else pos
+        l, t, w, h = self._box
+        return l <= x < l + w and t <= y < t + h
 
     def distance_to(self, target):
         tx, ty = target.pos if isinstance(target, Actor) else target

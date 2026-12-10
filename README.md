@@ -76,6 +76,11 @@ Hinweise:
 WIDTH, HEIGHT, TITLE:
 werden als normale Modul-Variablen im Hauptskript definiert und beim Aufruf von `go()` automatisch ausgelesen.
 
+Spieltakt (fester Zeitschritt):
+`update()` und `clock` laufen immer 60-mal pro Sekunde (`pgzero_shim.FPS = 60`), unabhängig von der Bildrate des Browsers – so wie ein Spiel lokal in Pygame Zero/Mu läuft.
+Hintergrund: Im Browser bremst `pygame.time.Clock.tick(60)` nicht; pygbag führt die Spielschleife im Takt des Monitors aus. Ohne festen Zeitschritt liefen Spiele auf 120-Hz-Displays doppelt so schnell und Spiele mit aufwendigem Zeichnen (große, transparente Bilder) in Zeitlupe, weil Schülerspiele ihre Bewegungen pro Frame rechnen.
+Der Shim sammelt deshalb die vergangene Zeit und ruft `update()` in 1/60-s-Schritten auf: Bei schnellen Monitoren werden Bilder ausgelassen, bei langsamem Zeichnen werden bis zu 5 Updates pro Bild nachgeholt. Gezeichnet (`draw()`) wird höchstens einmal pro Bild – das Spiel kann dann ruckeln, läuft aber in der richtigen Geschwindigkeit.
+
 ### Actor
 Konstruktor:
 `Actor(image, pos=None, **anchor_kwargs)`, z. B. `Actor("alien.png", pos=(50, 50))` oder mit Anker wie `topleft=(0, 0)`.
@@ -83,14 +88,21 @@ Konstruktor:
 Positions-/Rect-Attribute:
 `x`, `y`, `pos`, `center`, `centerx`, `centery`, `top`, `left`, `bottom`, `right`, `topleft`, `topright`, `bottomleft`, `bottomright`, `midtop`, `midleft`, `midright`, `midbottom`, `width`, `height`, `w`, `h`, `size`.
 
+Kommazahl-Positionen:
+Wie in pgzero (`ZRect`) werden Position und Größe als Kommazahlen gespeichert, nicht in einem ganzzahligen `pygame.Rect`. Kleine Bewegungen pro Frame (z. B. Schwerkraft `y += 0.3`) gehen dadurch nicht verloren. Folge: Positionen sind Kommazahlen (`actor.x` liefert `300.0` statt `300`) – genau wie lokal in Pygame Zero; Vergleiche wie `schlange.pos == apfel.pos` funktionieren weiterhin. Für pygame-Funktionen, die ein ganzzahliges Rect brauchen, gibt es `actor._rect` (nur lesen).
+
+Anker (`x`, `y`, `pos`):
+`x`, `y` und `pos` beziehen sich wie in pgzero auf die Bildmitte (bei Rotation mitgedreht, gleiche Formel wie pgzero), `center`, `left`, `width` usw. auf das Rechteck. Unterschiedlich wird das erst, wenn das Rechteck verändert wird, z. B. `actor.width = 200`: Dann bleibt `left` fest, und `x` liegt weiterhin eine halbe *Bild*breite rechts von `left`.
+
 Bildwechsel:
-Zuweisen an `actor.image = "neues_bild.png"` lädt das neue Bild und behält die aktuelle Position bei.
+Zuweisen an `actor.image = "neues_bild.png"` lädt das neue Bild und behält die aktuelle Position (`pos`) bei.
 
 Methoden:
 `draw()`, `colliderect(other)` (mit `Actor` oder `pygame.Rect`), `collidepoint(pos)`, `distance_to(target)`, `angle_to(target)`.
 
 Rotation:
 `actor.angle` (in Grad, gegen den Uhrzeigersinn) rotiert die Bild-Surface um die Mitte des Actors; bleibt beim Wechsel des `image` erhalten.
+Bewusste Abweichung von pgzero 1.2: Dort wird nach einem Bildwechsel das neue Bild ungedreht angezeigt, obwohl `angle` gesetzt bleibt.
 
 ### screen
 Zeichenmethoden:
@@ -122,14 +134,15 @@ Button-Konstanten:
 
 ### clock
 Zeitgesteuerte Aufrufe:
-`clock.schedule(callback, delay)`, `clock.schedule_unique(callback, delay)`, `clock.schedule_interval(callback, interval)`, `clock.unschedule(callback)` – intern über Delta-Zeit pro Frame statt Threads umgesetzt (browserkompatibel).
+`clock.schedule(callback, delay)`, `clock.schedule_unique(callback, delay)`, `clock.schedule_interval(callback, interval)`, `clock.unschedule(callback)` – intern über Delta-Zeit pro Spieltakt statt Threads umgesetzt (browserkompatibel). Die Uhr läuft im festen Spieltakt (siehe oben), also synchron zu `update()`: Ruckelt das Spiel, laufen geplante Ereignisse (z. B. neue Gegner) im gleichen Tempo wie die Bewegungen und stauen sich nicht.
+Hinweis: Ein Intervall von `0` (z. B. `clock.schedule_interval(f, random.randint(0, 2))`) ruft `f` im Shim in jedem Spieltakt auf; in echtem Pygame Zero friert das Spiel dabei sogar ein (Endlosschleife).
 
 ### Hooks (im Hauptskript definierbar)
 update:
-`update(dt)` – wird pro Frame aufgerufen; der Parameter `dt` ist optional angebbar.
+`update(dt)` – wird 60-mal pro Sekunde aufgerufen (fester Spieltakt); der Parameter `dt` ist optional angebbar und ist immer `1/60`.
 
 draw:
-`draw()` – wird pro Frame nach `update()` aufgerufen.
+`draw()` – wird nach `update()` aufgerufen, höchstens einmal pro Bild des Browsers.
 
 Tastatur-Events:
 `on_key_down(key, unicode)`, `on_key_up(key)`.
@@ -153,4 +166,10 @@ müssten bei Bedarf ergänzt werden:
 - `screen.draw.textbox()` und weitere Parameter von `screen.draw.text()`
   (z. B. `width`, `align`, `shadow`, `owidth`)
 - `exit()` / `quit()` beenden im Browser das Spiel nicht sauber
+- `actor.collidelist()` / `actor.collidelistall()`
+  (Ersatz: `pygame.Rect`-Methoden über `actor._rect`)
+- `keys.K_1` usw. (pgzero-Schreibweise der Zifferntasten; im Shim `keys.K_1`
+  nicht vorhanden, Ersatz: `pygame.K_1`)
+- Parameter `mod` bei `on_key_down(key, mod)`
+- `anchor=` im `Actor`-Konstruktor (Anker ist immer die Bildmitte)
 
