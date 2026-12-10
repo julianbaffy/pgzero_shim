@@ -21,6 +21,7 @@ pygame.display.set_mode((1, 1))
 WIDTH = 600
 HEIGHT = 600
 TITLE = "PygameZero"
+FPS = 60  # Spieltakt: so oft pro Sekunde wird update() aufgerufen
 
 _RECT_ATTRS = {
     "top", "left", "bottom", "right", "centerx", "centery",
@@ -319,10 +320,26 @@ async def _run(module_globals):
     on_mouse_up_fn = module_globals.get("on_mouse_up")
     on_mouse_move_fn = module_globals.get("on_mouse_move")
 
+    # Fester Zeitschritt: update() laeuft immer 60-mal pro Sekunde, egal mit
+    # welcher Bildrate der Browser die Schleife antreibt. Im Browser bremst
+    # pg_clock.tick(60) nicht; die Schleife laeuft dort im Takt des Monitors
+    # (z. B. 120 Hz -> Spiel doppelt so schnell) oder langsamer, wenn das
+    # Zeichnen teuer ist (-> Spiel in Zeitlupe). Daher wird die Spielzeit
+    # gesammelt und in 1/60-s-Schritten abgearbeitet; gezeichnet wird pro Bild
+    # hoechstens einmal.
+    step = 1 / FPS
+    toleranz = 0.002          # gleicht Messschwankungen bei echten 60 Hz aus
+    max_schritte = 5          # bei sehr langsamen Geraeten nicht endlos aufholen
+    akku = 0.0
+    letzte_zeit = pygame.time.get_ticks() / 1000
+
     pg_clock = pygame.time.Clock()
     running = True
     while running:
-        dt = pg_clock.tick(60) / 1000
+        pg_clock.tick(FPS)    # bremst nur lokal (Desktop), im Browser wirkungslos
+        jetzt = pygame.time.get_ticks() / 1000
+        akku += min(jetzt - letzte_zeit, 0.25)
+        letzte_zeit = jetzt
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -338,9 +355,21 @@ async def _run(module_globals):
             elif event.type == pygame.MOUSEMOTION and on_mouse_move_fn:
                 _call_hook(on_mouse_move_fn, pos=event.pos, rel=event.rel, buttons=event.buttons)
 
-        clock.tick(dt)
-        if update_fn:
-            _call_hook(update_fn, dt=dt)
+        if akku < step - toleranz:
+            # Monitor schneller als 60 Hz: dieses Bild auslassen
+            await asyncio.sleep(0)
+            continue
+
+        schritte = 0
+        while akku >= step - toleranz and schritte < max_schritte:
+            clock.tick(step)
+            if update_fn:
+                _call_hook(update_fn, dt=step)
+            akku -= step
+            schritte += 1
+        if schritte == max_schritte:
+            akku = 0.0
+
         if draw_fn:
             draw_fn()
 

@@ -56,6 +56,11 @@ Hinweise:
 2. In der Einstiegsdatei `import pgzrun` ersetzen durch
    `from pgzero_shim import Actor, screen, keyboard, keys, mouse, clock, images, go`
    und `pgzrun.go()` durch `go()`. Die Einstiegsdatei muss `main.py` heißen.
+   Fehlen `import pgzrun` / `pgzrun.go()` (in Mu läuft ein Spiel auch ohne),
+   den Shim-Import oben und `go()` als letzte Zeile ergänzen.
+   Im Browser ist das Dateisystem case-sensitiv: Bild-, Schrift- und
+   Soundnamen im Code müssen exakt (inkl. Groß-/Kleinschreibung) zu den
+   Dateien passen.
 3. In allen weiteren Dateien `from pgzero.actor import Actor` (o. Ä.) durch
    `from pgzero_shim import Actor` ersetzen. Echte pgzero-Spiele nutzen
    `screen`, `keyboard`, `clock` usw. als implizite Builtins; mit dem Shim
